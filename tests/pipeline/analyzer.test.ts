@@ -84,6 +84,30 @@ describe("analyzeIssues", () => {
     expect(result.newAnalyses).toBe(0);
   });
 
+  it("compares cutoff instants before applying the issue limit", async () => {
+    const since = "2025-01-01T00:00:00.500Z";
+    const dates = [
+      "2025-01-01T00:00:00Z",
+      "2024-12-31T19:00:01-05:00",
+      "2025-01-01T01:00:00.500+01:00",
+      since,
+    ];
+    writeJSON(resolve(dataDir, "raw", "test-test", "issues.json"), dates.map((created_at, index) => ({
+      ...mockIssues[0], number: index + 1, created_at,
+    })));
+    vi.doMock("../../src/llm/client.js", () => ({
+      callStructured: vi.fn().mockResolvedValue({
+        issue_type: "bug_report", normalized_need: "Fix CLI startup",
+        module_tags: ["cli"], user_intent: "Start the CLI",
+        severity_hint: "major", confidence: 0.95, should_include: true,
+      }),
+    }));
+    const { analyzeIssues } = await import("../../src/pipeline/analyzer.js");
+    await analyzeIssues({ repo: "test/test", dataDir, since, limit: 3 });
+    const cache = readJSON<AnalysisCache>(resolve(dataDir, "analyzed", "test-test", "analyses.json"));
+    expect(cache?.analyses.map(a => a.issue_number).sort((a, b) => a - b)).toEqual([2, 3, 4]);
+  });
+
   it("skips already-analyzed issues", async () => {
     const callSpy = vi.fn().mockResolvedValue({
       issue_type: "bug_report",

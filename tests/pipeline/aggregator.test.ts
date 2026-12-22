@@ -152,4 +152,33 @@ describe("aggregateIssues", () => {
     expect(result.clusters.map(c => c.title).sort()).toEqual(["修复登录", "添加暗色模式"].sort());
     expect(result.clusters.every(c => c.volume === 1 && c.rising_score === 0)).toBe(true);
   });
+
+  it.each([false, true])("filters timestamp cutoffs by instant (raw issues: %s)", async (withRaw) => {
+    const since = "2025-01-01T00:00:00.500Z";
+    const cases = [
+      ["Earlier", "2025-01-01T00:00:00Z"],
+      ["Later with offset", "2024-12-31T19:00:01-05:00"],
+      ["Equal with offset", "2025-01-01T01:00:00.500+01:00"],
+      ["Exact cutoff", since],
+    ];
+    const analyses = cases.map(([name, created_at], index) => makeAnalysis({
+      issue_number: index + 1, normalized_need: name, module_tags: [name], created_at,
+    }));
+    const issue_versions = Object.fromEntries(analyses.map(a => [a.issue_number, a.created_at]));
+    writeJSON(resolve(dataDir, "analyzed", "test-test", "analyses.json"), {
+      repo: "test/test", analyses, issue_versions,
+    });
+    if (withRaw) {
+      writeJSON(resolve(dataDir, "raw", "test-test", "issues.json"), analyses.map(a => ({
+        number: a.issue_number, created_at: a.created_at, updated_at: a.created_at,
+      })));
+    }
+    const { aggregateIssues } = await import("../../src/pipeline/aggregator.js");
+    const result = await aggregateIssues({
+      repo: "test/test", repoConfig, dataDir, minClusterSize: 1, since, limit: 3,
+    });
+    expect(result.clusters.map(c => c.title).sort()).toEqual(
+      ["Equal with offset", "Exact cutoff", "Later with offset"]
+    );
+  });
 });

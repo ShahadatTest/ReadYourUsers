@@ -59,8 +59,8 @@ export async function analyzeIssues(options: AnalyzeOptions): Promise<AnalyzeRes
   }
 
   if (since) {
-    const sinceDate = new Date(since);
-    issues = issues.filter((i) => new Date(i.created_at) >= sinceDate);
+    const cutoff = Date.parse(since);
+    issues = issues.filter((issue) => Date.parse(issue.created_at) >= cutoff);
     logger.info(`Filtered to ${issues.length} issues since ${since}`);
   }
 
